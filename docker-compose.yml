@@ -1,0 +1,184 @@
+# @format
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: fleet-postgres
+    environment:
+      POSTGRES_DB: fleet_management
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - fleet-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fleet_management"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: fleet-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_VHOST: /
+    ports:
+      - "5672:5672" # AMQP port
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - fleet-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Eclipse Mosquitto MQTT Broker
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: fleet-mosquitto
+    ports:
+      - "1883:1883" # MQTT port
+      - "9001:9001" # WebSocket port
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_logs:/mosquitto/log
+    networks:
+      - fleet-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mosquitto_pub -h localhost -t test -m 'health check' || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Fleet Management Backend API
+  fleet-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fleet-api
+    environment:
+      # Database Configuration
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: password
+      DB_NAME: fleet_management
+      DB_SSLMODE: disable
+
+      # MQTT Configuration
+      MQTT_BROKER: tcp://mosquitto:1883
+      MQTT_CLIENT_ID: fleet-backend
+      MQTT_USERNAME:
+      MQTT_PASSWORD:
+
+      # RabbitMQ Configuration
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_EXCHANGE: fleet.events
+      RABBITMQ_QUEUE: geofence_alerts
+
+      # Server Configuration
+      SERVER_PORT: 8080
+      SERVER_HOST: 0.0.0.0
+
+      # Geofence Configuration
+      GEOFENCE_RADIUS: 50
+      GEOFENCE_CENTER_LAT: -6.2088
+      GEOFENCE_CENTER_LON: 106.8456
+
+      # Rate Limiter Configuration
+      RATE_LIMIT_MAX: 100
+      RATE_LIMIT_DURATION: 60
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - fleet-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8080/health ||
+          exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  mock-publisher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fleet-mock-publisher
+    command: ["./mock-publisher"]
+    environment:
+      MQTT_BROKER: tcp://mosquitto:1883
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - fleet-network
+    restart: unless-stopped
+    profiles:
+      - testing
+
+  geofence-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fleet-geofence-worker
+    command: ["./geofence-worker"]
+    environment:
+      # RabbitMQ Configuration
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_EXCHANGE: fleet.events
+      RABBITMQ_QUEUE: geofence_alerts
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - fleet-network
+    restart: unless-stopped
+    profiles:
+      - worker
+
+volumes:
+  postgres_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  mosquitto_data:
+    driver: local
+  mosquitto_logs:
+    driver: local
+
+networks:
+  fleet-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

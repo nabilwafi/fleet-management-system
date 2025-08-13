@@ -1,0 +1,107 @@
+{
+	"info": {
+		"_postman_id": "b5e8d5a7-3f3f-4b8c-9a1c-5d7e8f9a2b3c",
+		"name": "Fleet Management API",
+		"description": "Collection untuk Fleet Management System API",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health Check",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8080/health",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8080",
+					"path": ["health"]
+				},
+				"description": "Endpoint untuk memeriksa kesehatan API"
+			},
+			"response": []
+		},
+		{
+			"name": "Get Latest Vehicle Location",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8080/api/v1/vehicles/:id/location",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8080",
+					"path": ["api", "v1", "vehicles", ":id", "location"],
+					"variable": [
+						{
+							"key": "id",
+							"value": "B1234XYZ",
+							"description": "ID Kendaraan"
+						}
+					]
+				},
+				"description": "Mendapatkan lokasi terbaru dari kendaraan berdasarkan ID"
+			},
+			"response": []
+		},
+		{
+			"name": "Get Vehicle Location History",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8080/api/v1/vehicles/:id/history?start=1755014000&end=1755015000",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8080",
+					"path": ["api", "v1", "vehicles", ":id", "history"],
+					"query": [
+						{
+							"key": "start",
+							"value": "1755014000",
+							"description": "Timestamp awal (UNIX timestamp)"
+						},
+						{
+							"key": "end",
+							"value": "1755015000",
+							"description": "Timestamp akhir (UNIX timestamp)"
+						}
+					],
+					"variable": [
+						{
+							"key": "id",
+							"value": "B1234XYZ",
+							"description": "ID Kendaraan"
+						}
+					]
+				},
+				"description": "Mendapatkan riwayat lokasi kendaraan dalam rentang waktu tertentu"
+			},
+			"response": []
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [""]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [""]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8080",
+			"type": "string"
+		}
+	]
+}
